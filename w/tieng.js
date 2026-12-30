@@ -1,0 +1,17 @@
+// Tiếng máy, gió, còi, va chạm: tổng hợp bằng Web Audio, mặc định tắt.
+import { clamp, mix } from './dat.js';
+export class Sound {
+  constructor() { this.on = false }
+  make() {
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return false; const c = this.c = new A(), g = this.g = c.createGain(); g.gain.value = 0; g.connect(c.destination); const lp = this.lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 320; const eg = this.eg = c.createGain(); eg.gain.value = 0; lp.connect(eg); eg.connect(g);
+    this.o = [['sawtooth', 1, .5], ['square', .5, .32], ['sawtooth', 2.02, .16]].map(([t, k, v]) => { const o = c.createOscillator(), q = c.createGain(); o.type = t; q.gain.value = v; o.connect(q); q.connect(lp); o.start(); o.k = k; return o }); const n = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { l = l * .96 + (Math.random() * 2 - 1) * .04; d[i] = l * 6 } const noise = (f, q) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), v = c.createGain(); s.buffer = n; s.loop = true; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; v.gain.value = 0; s.connect(b); b.connect(v); v.connect(g); s.start(); return v }; this.wind = noise(480, .5); this.skid = noise(1500, 3); return true;
+  }
+  toggle() { this.on = !this.on; if (this.on && !this.c && !this.make()) this.on = false; if (this.c) { if (this.on) this.c.resume(); this.g.gain.setTargetAtTime(this.on ? .55 : 0, this.c.currentTime, .08) } return this.on }
+  wake() { if (this.on && this.c && this.c.state === 'suspended') this.c.resume() }
+  stop() { if (this.c) this.c.suspend() }
+  run(c, gas) {
+    if (!this.on || !this.c) return; if (this.c.state === 'suspended') this.c.resume(); const t = this.c.currentTime, set = (p, v, k = .07) => p.setTargetAtTime(v, t, k); if (!c) { set(this.eg.gain, 0); set(this.wind.gain, .02); set(this.skid.gain, 0); return } const v = Math.abs(c.v), G = [0, 6, 12, 19, 28, 60]; let g = 1; while (g < 5 && v > G[g]) g++; const r = clamp((v - G[g - 1] * .72) / (G[g] - G[g - 1] * .72), 0, 1), f = mix(34, 96, v < .4 ? (gas ? .3 : 0) : r); this.o.forEach(o => set(o.frequency, f * o.k, .05)); set(this.lp.frequency, 240 + r * 620 + (gas ? 420 : 0)); set(this.eg.gain, .055 + (gas ? .07 : 0) + r * .03); set(this.wind.gain, clamp(v / 34, 0, 1) ** 2 * .5 + .015); set(this.skid.gain, clamp(((c.slip || 0) - .7) * .12, 0, .3));
+  }
+  horn(q, me) { if (!this.on || !this.c) return; const c = this.c, t = c.currentTime, v = c.createGain(), far = q && me ? 1 / (1 + Math.hypot(q.x - me.x, q.z - me.z) * .12) : 1; v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(.13 * far, t + .02); v.gain.setValueAtTime(.13 * far, t + .28); v.gain.linearRampToValueAtTime(0, t + .36); v.connect(this.g); for (const f of q && q.k === 'bike' ? [620, 780] : [415, 520]) { const o = c.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(v); o.start(t); o.stop(t + .4) } }
+  thud(k) { if (!this.on || !this.c) return; const c = this.c, t = c.currentTime, o = c.createOscillator(), v = c.createGain(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(38, t + .16); v.gain.setValueAtTime(clamp(k * .05, .05, .5), t); v.gain.exponentialRampToValueAtTime(.001, t + .24); o.connect(v); v.connect(this.g); o.start(t); o.stop(t + .26) }
+}

@@ -1,0 +1,10 @@
+* text=auto
+*.jpg binary
+*.png binary
+*.webp binary
+vendor/** linguist-vendored -diff
+map-data.js linguist-generated -diff
+terrain-data.js linguist-generated -diff
+w/duong-data.js linguist-generated -diff
+w/xe-data.js linguist-generated -diff
+w/xe-nho.js linguist-generated -diff
